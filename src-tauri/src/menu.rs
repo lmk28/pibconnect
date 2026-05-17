@@ -1,4 +1,4 @@
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 
 pub fn create_menu(app: &tauri::App) -> tauri::Result<()> {
     // File menu
@@ -21,6 +21,19 @@ pub fn create_menu(app: &tauri::App) -> tauri::Result<()> {
         .item(&open_project)
         .item(&save_project)
         .item(&close_project)
+        .build()?;
+
+    // Edit menu — predefined items wire Cmd+C/V/X/A/Z/Shift+Z to the system
+    // selectors so copy/paste works in inputs and Monaco. Without this menu,
+    // macOS doesn't forward the shortcuts to the webview at all.
+    let edit_menu = SubmenuBuilder::new(app, "Edit")
+        .item(&PredefinedMenuItem::undo(app, Some("Undo"))?)
+        .item(&PredefinedMenuItem::redo(app, Some("Redo"))?)
+        .separator()
+        .item(&PredefinedMenuItem::cut(app, Some("Cut"))?)
+        .item(&PredefinedMenuItem::copy(app, Some("Copy"))?)
+        .item(&PredefinedMenuItem::paste(app, Some("Paste"))?)
+        .item(&PredefinedMenuItem::select_all(app, Some("Select All"))?)
         .build()?;
 
     // View menu
@@ -100,6 +113,7 @@ pub fn create_menu(app: &tauri::App) -> tauri::Result<()> {
 
     let menu = MenuBuilder::new(app)
         .item(&file_menu)
+        .item(&edit_menu)
         .item(&view_menu)
         .item(&program_menu)
         .item(&pib_menu)

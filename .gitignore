@@ -26,3 +26,7 @@ pib.gltf
 public/models/*.glb
 
 CLAUDE.md
+
+test-backend/
+
+pnpm-lock.yaml

@@ -26,6 +26,8 @@ import { disconnectRosBridge, initRosBridge } from "./lib/rosApi";
 import { loadHomePose, setHomePoseScope } from "./lib/calibration";
 import { Navbar } from "./components/ui/Navbar";
 import { Button } from "./components/ui/Button";
+import { IconButton } from "./components/ui/IconButton";
+import { ToastContainer } from "./components/ui/Toast";
 
 function ThreeDView({ showViewModes = true }: { showViewModes?: boolean }) {
   const viewMode = useViewStore((state) => state.viewMode);
@@ -39,48 +41,34 @@ function ThreeDView({ showViewModes = true }: { showViewModes?: boolean }) {
     <div className="relative w-full h-full">
       <Scene visible />
 
-      <div className="absolute top-4 right-4 z-10 flex flex-col items-center gap-2">
-        <button
-          onClick={zoomInCamera}
-          className="h-8 w-8 rounded-full border border-white/[0.08] bg-[#161722]/88 text-sm font-medium text-white/70 backdrop-blur-xl transition-all duration-200 hover:bg-white/[0.08] hover:text-white/95"
-          title="Zoom in"
-        >
-          +
-        </button>
-        <button
-          onClick={zoomOutCamera}
-          className="h-8 w-8 rounded-full border border-white/[0.08] bg-[#161722]/88 text-sm font-medium text-white/70 backdrop-blur-xl transition-all duration-200 hover:bg-white/[0.08] hover:text-white/95"
-          title="Zoom out"
-        >
-          -
-        </button>
-        <button
-          onClick={resetCameraZoom}
-          className="h-8 w-8 rounded-full border border-white/[0.08] bg-[#161722]/88 text-white/70 backdrop-blur-xl transition-all duration-200 hover:bg-white/[0.08] hover:text-white/95"
-          title="Reset zoom"
-          aria-label="Reset zoom"
-        >
-          <svg className="mx-auto h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <div className="absolute top-4 right-4 z-10 flex flex-col items-center gap-1.5">
+        <IconButton tone="glass" size="md" onClick={zoomInCamera} aria-label="Zoom in">
+          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" d="M12 5v14M5 12h14" />
+          </svg>
+        </IconButton>
+        <IconButton tone="glass" size="md" onClick={zoomOutCamera} aria-label="Zoom out">
+          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" d="M5 12h14" />
+          </svg>
+        </IconButton>
+        <IconButton tone="glass" size="md" onClick={resetCameraZoom} aria-label="Reset zoom">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M20 20v-5h-5" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M20 9a8 8 0 0 0-14.6-3" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 15a8 8 0 0 0 14.6 3" />
           </svg>
-        </button>
-        <button
-          onClick={resetPositions}
-          className="h-8 w-8 rounded-full border border-white/[0.08] bg-[#161722]/88 text-white/70 backdrop-blur-xl transition-all duration-200 hover:bg-white/[0.08] hover:text-white/95"
-          title="Move robot to startup position"
-          aria-label="Robot reset"
-        >
-          <svg className="mx-auto h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        </IconButton>
+        <IconButton tone="glass" size="md" onClick={resetPositions} aria-label="Robot reset">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
             <rect x="6.5" y="8" width="11" height="9" rx="2" />
             <path strokeLinecap="round" d="M9 8V6.5" />
             <path strokeLinecap="round" d="M15 8V6.5" />
             <circle cx="10" cy="12.5" r="1" fill="currentColor" stroke="none" />
             <circle cx="14" cy="12.5" r="1" fill="currentColor" stroke="none" />
           </svg>
-        </button>
+        </IconButton>
       </div>
 
       {showViewModes && (
@@ -123,7 +111,7 @@ function OutputPanel({ className = "" }: { className?: string }) {
   const displayOutput = simOutput.length > 0 ? simOutput.join("\n") : runOutput;
 
   return (
-    <div className={`absolute bottom-0 left-0 right-0 z-[200] bg-[#0a0a12]/95 backdrop-blur-xl border-t border-white/[0.08] transition-all duration-200 ${minimized ? 'h-9' : 'h-52'} ${className}`}>
+    <div className={`absolute bottom-0 left-0 right-0 z-[200] bg-[#0a0a12]/95 backdrop-blur-xl border-t border-white/[0.08] transition-[height] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${minimized ? 'h-9' : 'h-52'} ${className}`}>
       <div
         className="flex items-center justify-between px-4 py-2 cursor-pointer hover:bg-white/[0.02] select-none"
         onClick={() => setMinimized(!minimized)}
@@ -171,26 +159,28 @@ function OutputPanel({ className = "" }: { className?: string }) {
 
 function ExecutionTargetSelector({ target, onChange }: { target: ExecutionTarget; onChange: (target: ExecutionTarget) => void }) {
   return (
-    <div className="flex items-center gap-0.5 bg-[#1a1a24]/80 backdrop-blur-xl rounded-full p-1 border border-white/[0.06]">
+    <div className="flex items-center gap-0.5 bg-[#1a1a24]/80 backdrop-blur-xl rounded-full p-0.5 border border-white/[0.06]">
       <button
         onClick={() => onChange("simulator")}
-        className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all duration-200 ${
+        className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-[background-color,color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] focus:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${
           target === "simulator"
             ? "bg-blue-500/20 text-blue-400 shadow-sm"
             : "text-white/35 hover:text-white/55 hover:bg-white/[0.04]"
         }`}
         title="Run in Simulator"
+        aria-pressed={target === "simulator"}
       >
         Sim
       </button>
       <button
         onClick={() => onChange("robot")}
-        className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-all duration-200 ${
+        className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-[background-color,color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] focus:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${
           target === "robot"
             ? "bg-amber-500/20 text-amber-400 shadow-sm"
             : "text-white/35 hover:text-white/55 hover:bg-white/[0.04]"
         }`}
         title="Run on Robot"
+        aria-pressed={target === "robot"}
       >
         Robot
       </button>
@@ -311,7 +301,7 @@ export default function App() {
     setPoseProjectScope(scope);
 
     setHomePoseScope(scope);
-    useRobotStore.getState().setHomePose(loadHomePose());
+    useRobotStore.getState().applyLoadedHomePose(loadHomePose());
   }, [currentProject?.name, setPoseProjectScope]);
 
   useEffect(() => {
@@ -319,6 +309,27 @@ export default function App() {
       setProjectBrowserOpen(true);
     }
   }, [currentProject]);
+
+  // Cross-window calibration sync. The Settings window is a separate webview
+  // with its own Zustand store; writes to localStorage don't propagate to
+  // this store on their own. When INV / 180° / visual-offset overrides
+  // change in another window, refresh local positions so centidegreesToJointRadians
+  // re-runs with the new override values and the 3D model picks them up.
+  useEffect(() => {
+    const OVERRIDE_KEYS = new Set([
+      "robotJointInvertOverrides",
+      "robotJointVisualOffsetOverrides",
+      "robotJointHalfTurnOverrides",
+    ]);
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || !OVERRIDE_KEYS.has(e.key)) return;
+      const positions = useRobotStore.getState().jointPositions;
+      // Touching the store with the same values forces subscribers to re-run.
+      useRobotStore.getState().setAllPositionsLocal({ ...positions });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     if (activeTab === "python" && pythonCode) {
@@ -644,30 +655,33 @@ export default function App() {
           )}
 
           {!is3DView && projectType !== "live" && (
-            <button
+            <IconButton
+              tone={splitView ? "toggle-on" : "ghost"}
+              size="sm"
               onClick={toggleSplitView}
-              className={`p-1.5 rounded-full transition-all duration-200 ${
-                splitView ? "bg-white/[0.1] text-white/60" : "text-white/30 hover:text-white/55 hover:bg-white/[0.04]"
-              }`}
               title={splitView ? "Exit split view" : "Split view"}
+              aria-label={splitView ? "Exit split view" : "Split view"}
+              aria-pressed={splitView}
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 4.5v15m6-15v15M4.5 19.5h15a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5h-15A1.5 1.5 0 0 0 3 6v12a1.5 1.5 0 0 0 1.5 1.5Z" />
               </svg>
-            </button>
+            </IconButton>
           )}
 
           {projectType !== "live" && (
-            <button
+            <IconButton
+              tone="ghost"
+              size="sm"
               onClick={openSettingsWindow}
-              className="p-1.5 rounded-full text-white/25 hover:text-white/55 hover:bg-white/[0.04] transition-all duration-200"
               title="Settings"
+              aria-label="Settings"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
               </svg>
-            </button>
+            </IconButton>
           )}
         </div>
       </div>
@@ -710,7 +724,8 @@ export default function App() {
             {/* Tab Content Panel */}
             {!is3DView && (
               <div
-                className="absolute inset-y-0 right-0 overflow-hidden"
+                key={activeTab}
+                className="absolute inset-y-0 right-0 overflow-hidden anim-fade-in-up"
                 style={{
                   left: splitView ? `calc(${splitRatio * 100}% + 3px)` : '0',
                 }}
@@ -732,6 +747,8 @@ export default function App() {
         open={homePoseOpen}
         onClose={() => setHomePoseOpen(false)}
       />
+
+      <ToastContainer />
     </div>
   );
 }

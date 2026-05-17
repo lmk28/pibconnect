@@ -11,6 +11,7 @@ import CameraFeed from "../camera/CameraFeed";
 import CameraControls from "../camera/CameraControls";
 import { Navbar } from "../ui/Navbar";
 import { clearJointVisualOffsetOverrides } from "../../lib/jointConfig";
+import { toast } from "../../stores/toastStore";
 
 type ControlsSection = "motors" | "poses" | "camera";
 
@@ -75,137 +76,44 @@ function MotorsSection() {
   const saveCurrentAsStartupPose = () => {
     setCurrentAsHomePose();
     setStartupPoseSaved(true);
+    toast.success("Startup pose saved");
     window.setTimeout(() => setStartupPoseSaved(false), 1800);
   };
 
   const resetAlignmentOffsets = () => {
     clearJointVisualOffsetOverrides();
-    // Trigger a lightweight refresh so the 3D view immediately reflects reset offsets.
     setAllPositionsLocal({ ...useRobotStore.getState().jointPositions });
+    toast.info("3D alignment offsets reset");
   };
 
   return (
     <div className="space-y-4">
-      {calibrationModeEnabled && pairingMode && (
-        <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 px-3 py-2.5 text-center">
-          <p className="text-xs font-medium text-blue-200">Pairing Mode Active</p>
-          <p className="text-[10px] text-blue-300/60 mt-0.5">
-            Controls are locked. Use the 3D view or Settings &gt; Motor Controls to align.
-          </p>
-        </div>
-      )}
       {calibrationModeEnabled && (
-      <div className="rounded-[1.35rem] border border-cyan-300/10 bg-[radial-gradient(circle_at_top_left,_rgba(92,191,255,0.14),_transparent_42%),linear-gradient(180deg,rgba(24,29,44,0.94),rgba(17,18,28,0.94))] p-3 shadow-[0_14px_34px_rgba(0,0,0,0.24)]">
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-cyan-200/60">
-              Calibration Mode
-            </div>
-            <h3 className="mt-1 text-base font-semibold text-white">
-              Move locally first, sync only when ready.
-            </h3>
-            <p className="mt-1 max-w-xl text-xs leading-relaxed text-white/55">
-              Drag in 3D or use the sliders. In 3D-only mode the robot stays still, which makes
-              matching the real pose much easier.
-            </p>
-          </div>
-
-          <div className="grid gap-2 min-w-[14rem]">
-            <button
-              onClick={() => setPairingMode(!pairingMode)}
-              className={`min-h-11 rounded-[1rem] border px-3 py-2.5 text-left transition-colors ${
-                pairingMode
-                  ? "border-blue-300/35 bg-blue-400/15 text-blue-100"
-                  : "border-white/10 bg-white/[0.04] text-white/78 hover:bg-white/[0.08]"
-              }`}
-            >
-              <div className="text-[10px] uppercase tracking-[0.18em] opacity-75">
-                Pairing Mode
-              </div>
-              <div className="mt-1 text-xs font-semibold">
-                {pairingMode ? "3D is now independent from controls" : "Decouple 3D from controls"}
-              </div>
-            </button>
-
-            <button
-              onClick={() => !pairingMode && setRobotCommandEnabled(!robotCommandEnabled)}
-              disabled={pairingMode}
-              className={`min-h-11 rounded-[1rem] border px-3 py-2.5 text-left transition-colors ${
-                pairingMode
-                  ? "border-white/10 bg-white/5 text-white/30 cursor-not-allowed"
-                  : robotCommandEnabled
-                    ? "border-amber-300/25 bg-amber-400/10 text-amber-100"
-                    : "border-emerald-300/25 bg-emerald-400/12 text-emerald-100"
-              }`}
-            >
-              <div className="text-[10px] uppercase tracking-[0.18em] opacity-70">
-                {robotCommandEnabled ? "Robot Sync On" : "3D Only"}
-              </div>
-              <div className="mt-1 text-xs font-semibold">
-                {robotCommandEnabled ? "Release sends the pose to the robot" : "Only the digital twin moves"}
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {pairingMode && (
-          <div className="mt-3 rounded-xl border border-blue-400/25 bg-blue-500/10 px-3 py-2.5">
-            <p className="text-xs text-blue-100 font-medium">Now drag the robot in the 3D view.</p>
-            <p className="text-[10px] text-blue-200/70 mt-0.5">
-              Sliders are intentionally locked while pairing. When done, end pairing and apply the pose.
-            </p>
-            <button
-              onClick={() => setPairingMode(false)}
-              className="mt-2 w-full rounded-lg border border-blue-300/30 bg-blue-400/20 px-3 py-2 text-xs text-blue-50 hover:bg-blue-400/30 transition-colors"
-            >
-              Finish pairing and use this as current pose
-            </button>
-          </div>
-        )}
-
-        <div className="mt-3 grid gap-2 md:grid-cols-3">
-          <button
-            onClick={() => void fetchCurrentPositions({ preserveLocalPose: true })}
-            className="min-h-10 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-xs font-medium text-white/82 transition-colors hover:bg-white/[0.1]"
-          >
-            {isLoading ? "Loading Cerebra data..." : "Fetch Cerebra motor data"}
-          </button>
-          <button
-            onClick={syncWithRealRobot}
-            className="min-h-10 rounded-xl border border-cyan-300/18 bg-cyan-300/12 px-3 py-2 text-xs font-semibold text-cyan-50 transition-colors hover:bg-cyan-300/18"
-          >
-            Apply 3D pose to robot
-          </button>
-          <button
-            onClick={resetPositionsLocal}
-            className="min-h-10 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white/70 transition-colors hover:bg-white/[0.08]"
-          >
-            Reset to startup pose
-          </button>
-          <button
-            onClick={resetAlignmentOffsets}
-            className="min-h-10 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white/72 transition-colors hover:bg-white/[0.08]"
-          >
-            Reset 3D alignment offsets
-          </button>
-          <button
-            onClick={saveCurrentAsStartupPose}
-            className={`min-h-10 rounded-xl border px-3 py-2 text-xs font-medium transition-colors md:col-span-3 ${
-              startupPoseSaved
-                ? "border-emerald-300/25 bg-emerald-400/12 text-emerald-100"
-                : "border-white/10 bg-white/[0.04] text-white/76 hover:bg-white/[0.08]"
-            }`}
-          >
-            {startupPoseSaved ? "Startup pose saved" : "Save current pose as startup pose"}
-          </button>
-        </div>
-
-        {error && (
-          <div className="mt-2 rounded-xl border border-red-400/18 bg-red-400/10 px-3 py-2 text-xs text-red-100/88">
-            {error}
-          </div>
-        )}
-      </div>
+        <CalibrationPanel
+          pairingMode={pairingMode}
+          robotCommandEnabled={robotCommandEnabled}
+          isLoading={isLoading}
+          error={error}
+          startupPoseSaved={startupPoseSaved}
+          onTogglePairing={() => setPairingMode(!pairingMode)}
+          onFinishPairing={() => setPairingMode(false)}
+          onToggleRobotSync={() => !pairingMode && setRobotCommandEnabled(!robotCommandEnabled)}
+          onFetch={() => {
+            fetchCurrentPositions({ preserveLocalPose: true })
+              .then(() => toast.success("Motor data fetched"))
+              .catch(() => toast.error("Failed to fetch motor data"));
+          }}
+          onApply={() => {
+            syncWithRealRobot();
+            toast.success("Pose applied to robot");
+          }}
+          onResetPose={() => {
+            resetPositionsLocal();
+            toast.info("Reset to startup pose");
+          }}
+          onResetOffsets={resetAlignmentOffsets}
+          onSaveStartupPose={saveCurrentAsStartupPose}
+        />
       )}
 
       <div className="space-y-2">
@@ -252,6 +160,227 @@ function MotorsSection() {
             prefix={<GripSlider side="left" />}
           />
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Calibration Panel — visually consistent with the rest of the dark UI
+// and organized as a clear three-step workflow instead of a button grid.
+// ─────────────────────────────────────────────────────────────────────
+
+interface CalibrationPanelProps {
+  pairingMode: boolean;
+  robotCommandEnabled: boolean;
+  isLoading: boolean;
+  error: string | null;
+  startupPoseSaved: boolean;
+  onTogglePairing: () => void;
+  onFinishPairing: () => void;
+  onToggleRobotSync: () => void;
+  onFetch: () => void;
+  onApply: () => void;
+  onResetPose: () => void;
+  onResetOffsets: () => void;
+  onSaveStartupPose: () => void;
+}
+
+function CalibrationPanel({
+  pairingMode,
+  robotCommandEnabled,
+  isLoading,
+  error,
+  startupPoseSaved,
+  onTogglePairing,
+  onFinishPairing,
+  onToggleRobotSync,
+  onFetch,
+  onApply,
+  onResetPose,
+  onResetOffsets,
+  onSaveStartupPose,
+}: CalibrationPanelProps) {
+  const stepIdx = pairingMode ? 2 : 1;
+
+  return (
+    <div className="rounded-xl bg-[#1a1a24]/80 backdrop-blur-xl border border-white/[0.06] overflow-hidden anim-fade-in-up">
+      {/* Header — same visual language as Navbar / cards elsewhere */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.05]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="relative flex-shrink-0">
+            <div className={`w-2 h-2 rounded-full ${pairingMode ? "bg-blue-400 anim-pulse-soft" : "bg-white/30"}`} />
+            {pairingMode && (
+              <div className="absolute inset-0 w-2 h-2 rounded-full bg-blue-400/30 animate-ping" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-white/85 leading-tight truncate">Calibration</p>
+            <p className="text-[10px] text-white/35 leading-tight truncate">
+              {pairingMode
+                ? "Pairing — drag the 3D model until it matches the real robot"
+                : robotCommandEnabled
+                  ? "3D mirrors the robot — toggle 3D-only to plan poses safely"
+                  : "3D-only — robot will not move until you press Apply"}
+            </p>
+          </div>
+        </div>
+        {/* Mini progress dots */}
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className={`w-1.5 h-1.5 rounded-full transition-colors duration-200 ${
+                n <= stepIdx ? "bg-blue-400/80" : "bg-white/12"
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Step 1: Get current state */}
+      <CalibrationStep
+        index={1}
+        title="Pull current robot pose"
+        description="Read motor positions from Cerebra into the 3D view."
+      >
+        <button
+          onClick={onFetch}
+          disabled={isLoading}
+          className="px-3 py-1.5 rounded-md text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.1] text-white/80 border border-white/[0.08] transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] disabled:opacity-50"
+        >
+          {isLoading ? "Fetching…" : "Fetch from Cerebra"}
+        </button>
+      </CalibrationStep>
+
+      {/* Step 2: Pair */}
+      <CalibrationStep
+        index={2}
+        title="Align the 3D model with reality"
+        description={
+          pairingMode
+            ? "Drag handles in the 3D view. The real robot stays still."
+            : "Decouple 3D from the robot, then drag handles to match what you see in person."
+        }
+        active={pairingMode}
+      >
+        <button
+          onClick={pairingMode ? onFinishPairing : onTogglePairing}
+          className={`px-3 py-1.5 rounded-md text-[11px] font-medium border transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] ${
+            pairingMode
+              ? "bg-blue-500/20 hover:bg-blue-500/28 text-blue-200 border-blue-400/30"
+              : "bg-white/[0.06] hover:bg-white/[0.1] text-white/80 border-white/[0.08]"
+          }`}
+        >
+          {pairingMode ? "Finish & save offsets" : "Start pairing"}
+        </button>
+      </CalibrationStep>
+
+      {/* Step 3: Commit */}
+      <CalibrationStep
+        index={3}
+        title="Apply or save"
+        description="Send the 3D pose to the robot, or save it as the startup pose."
+        last
+      >
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            onClick={onApply}
+            disabled={pairingMode}
+            className="px-3 py-1.5 rounded-md text-[11px] font-medium bg-emerald-500/15 hover:bg-emerald-500/22 text-emerald-300 border border-emerald-500/25 transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Apply to robot
+          </button>
+          <button
+            onClick={onSaveStartupPose}
+            className={`px-3 py-1.5 rounded-md text-[11px] font-medium border transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] ${
+              startupPoseSaved
+                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                : "bg-white/[0.06] hover:bg-white/[0.1] text-white/80 border-white/[0.08]"
+            }`}
+          >
+            {startupPoseSaved ? "Saved as startup" : "Save as startup"}
+          </button>
+        </div>
+      </CalibrationStep>
+
+      {/* Footer — minor utilities */}
+      <div className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.05] bg-white/[0.015]">
+        <button
+          onClick={onToggleRobotSync}
+          disabled={pairingMode}
+          className={`text-[10px] font-medium transition-colors px-2 py-1 rounded-md ${
+            pairingMode
+              ? "text-white/25 cursor-not-allowed"
+              : robotCommandEnabled
+                ? "text-amber-300/80 hover:text-amber-300 hover:bg-amber-500/10"
+                : "text-emerald-300/80 hover:text-emerald-300 hover:bg-emerald-500/10"
+          }`}
+        >
+          {robotCommandEnabled ? "● Live sync to robot" : "○ 3D-only (robot frozen)"}
+        </button>
+        <div className="flex items-center gap-0.5">
+          <button
+            onClick={onResetPose}
+            className="text-[10px] text-white/35 hover:text-white/65 px-2 py-1 rounded-md transition-colors"
+            title="Reset 3D pose to startup"
+          >
+            Reset pose
+          </button>
+          <button
+            onClick={onResetOffsets}
+            className="text-[10px] text-white/35 hover:text-white/65 px-2 py-1 rounded-md transition-colors"
+            title="Clear visual alignment offsets"
+          >
+            Reset offsets
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="px-4 py-2 border-t border-red-500/20 bg-red-500/10 text-[10px] text-red-300/90">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CalibrationStep({
+  index,
+  title,
+  description,
+  active,
+  last,
+  children,
+}: {
+  index: number;
+  title: string;
+  description: string;
+  active?: boolean;
+  last?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`relative px-4 py-3 ${last ? "" : "border-b border-white/[0.04]"} transition-colors ${active ? "bg-blue-500/[0.07]" : ""}`}>
+      {active && (
+        <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-gradient-to-b from-blue-400/0 via-blue-400/70 to-blue-400/0" aria-hidden />
+      )}
+      <div className="flex items-start gap-3">
+        <div
+          className={`flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold transition-colors ${
+            active
+              ? "bg-blue-500/25 text-blue-200 ring-1 ring-blue-400/40"
+              : "bg-white/[0.06] text-white/45"
+          }`}
+        >
+          {index}
+        </div>
+        <div className="flex-1 min-w-0 pt-0.5">
+          <p className="text-[11px] font-medium text-white/85 leading-tight">{title}</p>
+          <p className="text-[10px] text-white/40 mt-0.5 leading-snug">{description}</p>
+          <div className="mt-2">{children}</div>
+        </div>
       </div>
     </div>
   );

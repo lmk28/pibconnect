@@ -24,6 +24,8 @@ export const ROS_TOPICS = {
   CHAT_IS_LISTENING: '/chat_is_listening',
   VOICE_ASSISTANT_STATE: '/voice_assistant_state',
   CHAT_MESSAGES: '/chat_messages',
+  /** Wipe the stored Tryb / AI access token. std_msgs/Empty publish. */
+  DELETE_TOKEN: '/delete_token',
 } as const;
 
 export const ROS_SERVICES = {
@@ -31,6 +33,10 @@ export const ROS_SERVICES = {
   GET_VOICE_ASSISTANT_STATE: '/get_voice_assistant_state',
   SEND_CHAT_MESSAGE: '/send_chat_message',
   GET_CHAT_IS_LISTENING: '/get_chat_is_listening',
+  /** AI Smart Connect — Cerebra-compatible token vault on the voice_assistant. */
+  ENCRYPT_TOKEN: '/encrypt_token',
+  DECRYPT_TOKEN: '/decrypt_token',
+  GET_TOKEN_EXISTS: '/get_token_exists',
 } as const;
 
 function getRosBridgeUrl(): string {

@@ -609,6 +609,20 @@ export interface Personality {
   assistantModelId: number;
 }
 
+/**
+ * The exact field set the pib-backend personality schema requires on
+ * create/update — all mandatory, all camelCase. `id` and `language` are
+ * intentionally excluded (id is in the URL; language is frontend-only).
+ */
+export interface PersonalityWritePayload {
+  name: string;
+  description: string;
+  gender: string;
+  pauseThreshold: number;
+  messageHistory: number;
+  assistantModelId: number;
+}
+
 export const chatApi = {
   // GET /voice-assistant/chat - Get all chats
   getAllChats: () =>
@@ -617,10 +631,13 @@ export const chatApi = {
     ),
 
   // POST /voice-assistant/chat - Create new chat
+  // NOTE: pib-backend's marshmallow schemas use camelCase external keys
+  // (SQLAutoWithCamelCaseSchema → on_bind_field runs camelcase()). Sending
+  // snake_case here gets rejected with HTTP 400 "Bad request".
   createChat: (chat: { topic: string; personalityId: string }) =>
     apiRequest<Chat>("/voice-assistant/chat", "POST", {
       topic: chat.topic,
-      personality_id: chat.personalityId,
+      personalityId: chat.personalityId,
     }),
 
   // GET /voice-assistant/chat/:id - Get chat by ID
@@ -630,7 +647,7 @@ export const chatApi = {
   updateChat: (chatId: string, chat: Partial<Chat>) =>
     apiRequest<Chat>(`/voice-assistant/chat/${chatId}`, "PUT", {
       topic: chat.topic,
-      ...(chat.personalityId ? { personality_id: chat.personalityId } : {}),
+      ...(chat.personalityId ? { personalityId: chat.personalityId } : {}),
     }),
 
   // DELETE /voice-assistant/chat/:id - Delete chat
@@ -642,9 +659,10 @@ export const chatApi = {
     apiRequest<{ messages: ChatMessage[] }>(`/voice-assistant/chat/${chatId}/messages`),
 
   // POST /voice-assistant/chat/:id/messages - Create message
+  // camelCase keys — see createChat note above.
   createMessage: (chatId: string, message: { isUser: boolean; content: string }) =>
     apiRequest<ChatMessage>(`/voice-assistant/chat/${chatId}/messages`, "POST", {
-      is_user: message.isUser,
+      isUser: message.isUser,
       content: message.content,
     }),
 
@@ -663,26 +681,31 @@ export const personalityApi = {
     apiRequest<Personality>(`/voice-assistant/personality/${personalityId}`),
 
   // PUT /voice-assistant/personality/:id - Update personality
-  // Backend expects snake_case fields
-  updatePersonality: (personalityId: string, personality: Partial<Personality>) =>
+  // pib-backend's marshmallow schema (upload_personality_schema) is an
+  // AUTO-schema over the full model — it requires ALL fields, every time.
+  // A partial body → HTTP 400 "Bad request". So the caller MUST pass a
+  // complete personality; this just maps it to the camelCase keys the
+  // backend expects. `language` is frontend-only and intentionally omitted.
+  updatePersonality: (personalityId: string, personality: PersonalityWritePayload) =>
     apiRequest<Personality>(`/voice-assistant/personality/${personalityId}`, "PUT", {
-      ...(personality.name !== undefined ? { name: personality.name } : {}),
-      ...(personality.description !== undefined ? { description: personality.description } : {}),
-      ...(personality.gender !== undefined ? { gender: personality.gender } : {}),
-      ...(personality.pauseThreshold !== undefined ? { pause_threshold: personality.pauseThreshold } : {}),
-      ...(personality.messageHistory !== undefined ? { message_history: personality.messageHistory } : {}),
-      ...(personality.assistantModelId !== undefined ? { assistant_model_id: personality.assistantModelId } : {}),
+      name: personality.name,
+      description: personality.description,
+      gender: personality.gender,
+      pauseThreshold: personality.pauseThreshold,
+      messageHistory: personality.messageHistory,
+      assistantModelId: personality.assistantModelId,
     }),
 
   // POST /voice-assistant/personality - Create new personality
-  createPersonality: (personality: Omit<Personality, 'id'>) =>
+  // Same all-fields-required rule as updatePersonality.
+  createPersonality: (personality: PersonalityWritePayload) =>
     apiRequest<Personality>("/voice-assistant/personality", "POST", {
       name: personality.name,
       description: personality.description,
       gender: personality.gender,
-      pause_threshold: personality.pauseThreshold,
-      message_history: personality.messageHistory,
-      assistant_model_id: personality.assistantModelId,
+      pauseThreshold: personality.pauseThreshold,
+      messageHistory: personality.messageHistory,
+      assistantModelId: personality.assistantModelId,
     }),
 
   // DELETE /voice-assistant/personality/:id - Delete personality

@@ -52,6 +52,16 @@ interface RobotState {
   /** Separate positions used by the 3D model during pairing */
   pairingPositions: Record<string, number>;
 
+  /**
+   * Currently selected body part (handle id, e.g. "neck", "left_elbow").
+   * Drives the axis-gizmo overlay in the 3D viewer: tap a body part to
+   * select it, see its rotation arcs, drag an arc to rotate that axis.
+   * `null` means nothing is selected (the viewer goes back to the
+   * unobtrusive "all handles dim, hover to discover" state).
+   */
+  selectedHandleId: string | null;
+  setSelectedHandle: (handleId: string | null) => void;
+
   setJointPosition: (jointId: string, centidegrees: number) => void;
   setJointPositionLocal: (jointId: string, centidegrees: number) => void;
   setAllPositions: (positions: Record<string, number>) => void;
@@ -63,6 +73,7 @@ interface RobotState {
   syncJointSelectionToRobot: (jointIds: string[]) => void;
   syncWithRealRobot: () => void;
   setHomePose: (pose: HomePose) => void;
+  applyLoadedHomePose: (pose: HomePose) => void;
   setCurrentAsHomePose: () => void;
   clearHomePose: () => void;
   getMotorRange: (jointId: string) => MotorRange;
@@ -321,6 +332,8 @@ export const useRobotStore = create<RobotState>((set, get) => ({
   error: null,
   pairingMode: false,
   pairingPositions: {},
+  selectedHandleId: null,
+  setSelectedHandle: (handleId: string | null) => set({ selectedHandleId: handleId }),
 
   getMotorRange: (jointId: string) => {
     return getMotorRange(jointId, get().motorRanges);
@@ -473,6 +486,12 @@ export const useRobotStore = create<RobotState>((set, get) => ({
 
   setHomePose: (pose: HomePose) => {
     saveHomePose(pose);
+    const defaults = buildDefaultPositions(pose);
+    set({ homePose: pose, jointPositions: defaults });
+  },
+
+  /** Apply a loaded-from-storage pose to the store without rewriting storage. */
+  applyLoadedHomePose: (pose: HomePose) => {
     const defaults = buildDefaultPositions(pose);
     set({ homePose: pose, jointPositions: defaults });
   },

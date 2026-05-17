@@ -1,13 +1,14 @@
 import ChatSidebar from "./ChatSidebar";
 import ChatPanel from "./ChatPanel";
 import ChatInput from "./ChatInput";
+import PersonalityEditor from "./PersonalityEditor";
 import { useAIStore } from "../../stores/aiStore";
 
 export default function AITab() {
-  const { error, clearError } = useAIStore();
+  const { error, clearError, editingPersonalityId } = useAIStore();
 
   return (
-    <div className="flex h-full bg-[#0a0a0a]">
+    <div className="flex h-full bg-[var(--color-surface-base)]">
       <ChatSidebar />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -20,8 +21,20 @@ export default function AITab() {
           </div>
         )}
 
-        <ChatPanel />
-        <ChatInput />
+        {/* The main area is either the personality editor (when one is being
+            edited) or the chat. Editing a personality "opens where the chat
+            is" — the sidebar stays put so you keep your bearings. */}
+        {editingPersonalityId ? (
+          // key forces a remount when switching which personality is being
+          // edited, so the editor's form state re-initializes from the
+          // right personality instead of showing stale values.
+          <PersonalityEditor key={editingPersonalityId} />
+        ) : (
+          <>
+            <ChatPanel />
+            <ChatInput />
+          </>
+        )}
       </div>
     </div>
   );

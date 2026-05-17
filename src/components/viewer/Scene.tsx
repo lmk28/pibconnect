@@ -1,4 +1,5 @@
 import { Canvas } from "@react-three/fiber";
+import * as THREE from "three";
 import { RobotModel } from "./RobotModel";
 import { CameraController } from "./CameraController";
 import { VIEW_PRESETS } from "../../stores/viewStore";
@@ -9,12 +10,46 @@ interface SceneProps {
   visible?: boolean;
 }
 
+// Radial gradient backdrop — cheap depth without any shadows or PBR cost.
+function GradientBackground() {
+  return (
+    <mesh position={[0, 0, -30]} renderOrder={-1}>
+      <planeGeometry args={[120, 80]} />
+      <shaderMaterial
+        depthWrite={false}
+        depthTest={false}
+        uniforms={{
+          uTop: { value: new THREE.Color("#3a4366") },
+          uBottom: { value: new THREE.Color("#181c2a") },
+        }}
+        vertexShader={`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `}
+        fragmentShader={`
+          varying vec2 vUv;
+          uniform vec3 uTop;
+          uniform vec3 uBottom;
+          void main() {
+            float d = distance(vUv, vec2(0.5, 0.58));
+            vec3 col = mix(uTop, uBottom, smoothstep(0.0, 0.75, d));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `}
+      />
+    </mesh>
+  );
+}
+
 export function Scene({ visible = true }: SceneProps) {
   return (
     <Canvas
       camera={{
         position: initialCamera,
-        fov: 55,
+        fov: 45,
         near: 0.01,
         far: 100,
       }}
@@ -29,14 +64,14 @@ export function Scene({ visible = true }: SceneProps) {
       frameloop={visible ? "always" : "demand"}
       flat
     >
-      <color attach="background" args={["#111118"]} />
+      <GradientBackground />
 
-      {/* Lighting */}
-      <ambientLight intensity={0.6} />
-      <hemisphereLight args={["#1a2240", "#080810", 0.5]} />
-      <directionalLight position={[5, 10, 8]} intensity={1.5} />
-      <directionalLight position={[-5, 5, -5]} intensity={0.5} />
-      <directionalLight position={[0, -5, -8]} intensity={0.3} />
+      {/* Flat, even lighting — no shadows, no environment maps, no PBR theatrics.
+          Just enough light from a few angles to read the form clearly. */}
+      <ambientLight intensity={0.85} />
+      <directionalLight position={[4, 6, 4]} intensity={0.7} />
+      <directionalLight position={[-4, 3, -2]} intensity={0.35} />
+      <hemisphereLight args={["#c8d4ff", "#0a0c14", 0.4]} />
 
       <RobotModel />
       <CameraController />

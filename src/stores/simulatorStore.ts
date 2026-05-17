@@ -281,19 +281,19 @@ function parsePythonStatements(lines: string[]): PythonStatement[] {
       continue;
     }
 
-    // pib.apply_pose("name")
-    const poseMatch = trimmed.match(/^pib\.apply_pose\(\s*["']([^"']+)["']\s*\)/);
+    // pib.apply_pose("name") | pib.move_to_pose("name") | pib.pose("name")
+    const poseMatch = trimmed.match(/^pib\.(?:apply_pose|move_to_pose|pose)\(\s*["']([^"']+)["']\s*\)/);
     if (poseMatch) {
       statements.push({ type: "apply_pose", args: { name: poseMatch[1] } });
       i++;
       continue;
     }
 
-    // pib.set_motor("name", degrees)
-    const motorMatch = trimmed.match(/^pib\.set_motor\(\s*["']([^"']+)["']\s*,\s*(-?\d+)\s*\)/);
+    // pib.set_motor("name", degrees) | pib.set_position("name", degrees)
+    const motorMatch = trimmed.match(/^pib\.(?:set_motor|set_position)\(\s*["']([^"']+)["']\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/);
     if (motorMatch) {
-      const degrees = parseInt(motorMatch[2], 10);
-      statements.push({ type: "set_motor", args: { name: motorMatch[1], position: degrees * 100 } });
+      const degrees = parseFloat(motorMatch[2]);
+      statements.push({ type: "set_motor", args: { name: motorMatch[1], position: Math.round(degrees * 100) } });
       i++;
       continue;
     }
@@ -404,9 +404,13 @@ async function executeStatements(
         break;
       }
 
-      case "skip":
-        // Silently skip unrecognized lines
+      case "skip": {
+        // Surface unrecognized lines so users understand what the simulator
+        // can and can't run, instead of failing silently.
+        const line = stmt.args?.line;
+        if (line) addOutput(`(skipped, not supported in simulator) ${line}`);
         break;
+      }
     }
   }
 }

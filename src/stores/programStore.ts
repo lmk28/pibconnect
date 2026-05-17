@@ -22,10 +22,19 @@ interface ProgramState {
   clearOutput: () => void;
 }
 
-const DEFAULT_PYTHON = `from pib_sdk.kinematics import fk, ik
+const DEFAULT_PYTHON = `# Welcome — write your pib program here.
+# Simulator (no robot) understands these patterns:
+#   pib.apply_pose("name")   – move to a saved pose
+#   pib.set_motor("name", deg) – set a single motor (degrees)
+#   time.sleep(seconds)      – pause
+#   print("text")            – log to console
+#   for i in range(N):       – repeat N times
+# Other Python lines run only on a real robot.
+
 import time
 
-# Your pib program here
+print("Hello from pib!")
+time.sleep(0.5)
 `;
 
 export const useProgramStore = create<ProgramState>((set, get) => ({

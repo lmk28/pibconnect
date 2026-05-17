@@ -154,7 +154,11 @@ export function getJointInvert(jointId: string): boolean {
 }
 
 export function setJointInvertOverride(jointId: string, invert: boolean): void {
-  const overrides = ensureInvertOverridesLoaded();
+  // Read fresh from storage so a concurrent writer (e.g. Settings window)
+  // doesn't get clobbered by a stale in-memory cache merge.
+  const overrides = canUseLocalStorage()
+    ? loadJointInvertOverrides()
+    : ensureInvertOverridesLoaded();
   const next = { ...overrides, [jointId]: invert };
   jointInvertOverridesCache = next;
   saveJointInvertOverrides(next);
@@ -170,7 +174,9 @@ export function getJointVisualOffsetOverride(jointId: string): number {
 }
 
 export function setJointVisualOffsetOverride(jointId: string, offsetCentidegrees: number): void {
-  const overrides = ensureJointVisualOffsetOverridesLoaded();
+  const overrides = canUseLocalStorage()
+    ? loadJointVisualOffsetOverrides()
+    : ensureJointVisualOffsetOverridesLoaded();
   const normalized = Math.round(offsetCentidegrees);
   const next = { ...overrides, [jointId]: normalized };
   jointVisualOffsetOverridesCache = next;
@@ -182,6 +188,35 @@ export function clearJointVisualOffsetOverrides(): void {
   saveJointVisualOffsetOverrides({});
 }
 
+export function clearJointInvertOverrides(): void {
+  jointInvertOverridesCache = {};
+  saveJointInvertOverrides({});
+}
+
+export function clearJointHalfTurnOverrides(): void {
+  jointHalfTurnOverridesCache = {};
+  saveJointHalfTurnOverrides({});
+}
+
+/** Total count of joints with any calibration override applied (for UI badges). */
+export function countActiveJointOverrides(): number {
+  const invert = canUseLocalStorage()
+    ? loadJointInvertOverrides()
+    : ensureInvertOverridesLoaded();
+  const offset = canUseLocalStorage()
+    ? loadJointVisualOffsetOverrides()
+    : ensureJointVisualOffsetOverridesLoaded();
+  const half = canUseLocalStorage()
+    ? loadJointHalfTurnOverrides()
+    : ensureJointHalfTurnOverridesLoaded();
+
+  const ids = new Set<string>();
+  for (const [id, v] of Object.entries(invert)) if (v) ids.add(id);
+  for (const [id, v] of Object.entries(offset)) if (v !== 0) ids.add(id);
+  for (const [id, v] of Object.entries(half)) if (v) ids.add(id);
+  return ids.size;
+}
+
 export function getJointHalfTurnOverride(jointId: string): boolean {
   // Read latest values every time so settings window and main window stay in sync.
   const overrides = canUseLocalStorage()
@@ -191,7 +226,9 @@ export function getJointHalfTurnOverride(jointId: string): boolean {
 }
 
 export function setJointHalfTurnOverride(jointId: string, enabled: boolean): void {
-  const overrides = ensureJointHalfTurnOverridesLoaded();
+  const overrides = canUseLocalStorage()
+    ? loadJointHalfTurnOverrides()
+    : ensureJointHalfTurnOverridesLoaded();
   const next = { ...overrides, [jointId]: enabled };
   jointHalfTurnOverridesCache = next;
   saveJointHalfTurnOverrides(next);
@@ -369,7 +406,6 @@ export const JOINT_CONFIGS: JointConfig[] = [
     rotationAxis: "z",
     defaultCentidegrees: -9000,
     group: "left_arm",
-    invert: true,
   },
   {
     id: "left_shoulder_outer",

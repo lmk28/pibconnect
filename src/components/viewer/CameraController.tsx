@@ -175,21 +175,23 @@ export function CameraController() {
       controls.update();
       return;
     }
-    
-    transitionSpeed.current = THREE.MathUtils.lerp(transitionSpeed.current, 0.05, 0.02);
-    
+
+    // Ease transition speed toward steady-state so mode switches start fast
+    // and settle into smooth tracking without overshoot.
+    transitionSpeed.current = THREE.MathUtils.lerp(transitionSpeed.current, 0.04, 0.025);
+
     if (viewMode === "head") {
-      targetLookAt.current.lerp(headPosition, 0.1);
+      targetLookAt.current.lerp(headPosition, 0.09);
     } else if (viewMode === "right_arm") {
-      targetLookAt.current.lerp(rightArmPosition, 0.1);
+      targetLookAt.current.lerp(rightArmPosition, 0.09);
     } else if (viewMode === "left_arm") {
-      targetLookAt.current.lerp(leftArmPosition, 0.1);
+      targetLookAt.current.lerp(leftArmPosition, 0.09);
     } else if (viewMode === "right_hand") {
-      targetLookAt.current.lerp(rightHandPosition, 0.1);
+      targetLookAt.current.lerp(rightHandPosition, 0.09);
     } else if (viewMode === "left_hand") {
-      targetLookAt.current.lerp(leftHandPosition, 0.1);
+      targetLookAt.current.lerp(leftHandPosition, 0.09);
     }
-    
+
     camera.position.lerp(targetPosition.current, transitionSpeed.current);
     controls.target.lerp(targetLookAt.current, transitionSpeed.current);
     controls.update();
@@ -200,10 +202,11 @@ export function CameraController() {
       ref={controlsRef}
       makeDefault
       enableDamping
-      dampingFactor={0.08}
+      dampingFactor={0.14}
+      rotateSpeed={0.55}
       enablePan={false}
-      minPolarAngle={0}
-      maxPolarAngle={Math.PI}
+      minPolarAngle={Math.PI * 0.12}
+      maxPolarAngle={Math.PI * 0.88}
       enableRotate
       enableZoom={false}
     />

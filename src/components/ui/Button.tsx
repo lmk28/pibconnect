@@ -11,7 +11,11 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className = "", variant = "secondary", size = "md", icon, children, ...props }, ref) => {
-    const baseStyles = "inline-flex items-center justify-center font-medium transition-all rounded-md";
+    // Specify the transitioned properties explicitly (per Emil: never use
+    // `transition: all` — it animates layout properties you didn't intend
+    // and can drop frames). focus-visible keeps keyboard users supported
+    // without showing a focus ring on every mouse click.
+    const baseStyles = "inline-flex items-center justify-center font-medium transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] rounded-md active:scale-[0.96] disabled:active:scale-100 disabled:opacity-50 disabled:pointer-events-none will-change-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30";
     
     // Some buttons need perfectly rounded pills:
     const isPill = className.includes('rounded-full');

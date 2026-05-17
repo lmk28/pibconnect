@@ -233,15 +233,30 @@ interface AIState {
   _sttSubId: string | null;
   _listeningSubId: string | null;
   _chatMsgSubId: string | null;
+  /** Persistent /chat_messages subscription bound to the active chat. */
+  _chatStreamSubId: string | null;
+  _chatStreamChatId: string | null;
+  /** Timestamp of the most recent send — used to scope the "thinking"
+   *  timeout so an old send can't error out a newer one. */
+  _lastSendAt: number;
+
+  /** Personality currently open in the main-area editor (null = not editing). */
+  editingPersonalityId: string | null;
 
   fetchChats: () => Promise<void>;
   createChat: (topic: string) => Promise<void>;
   deleteChat: (chatId: string) => Promise<void>;
+  renameChat: (chatId: string, topic: string) => Promise<void>;
   selectChat: (chatId: string) => Promise<void>;
   fetchMessages: (chatId: string) => Promise<void>;
   sendMessage: (content: string, imageBase64?: string) => Promise<void>;
+  /** Start/stop the persistent assistant-message stream for a chat. */
+  _startChatStream: (chatId: string) => void;
+  _stopChatStream: () => void;
   fetchPersonalities: () => Promise<void>;
   setActivePersonality: (id: string) => void;
+  createPersonality: () => Promise<void>;
+  setEditingPersonality: (id: string | null) => void;
   fetchModels: () => Promise<void>;
   setSelectedModel: (id: number) => void;
   setModelEndpoint: (endpoint: ModelEndpoint) => void;
@@ -259,6 +274,7 @@ export const useAIStore = create<AIState>((set, get) => ({
   messages: [],
   personalities: [],
   activePersonalityId: localStorage.getItem(STORAGE_KEYS.PERSONALITY_ID),
+  editingPersonalityId: null,
   models: [],
   selectedModelId: null,
   modelEndpoint: loadModelEndpoint(),
@@ -272,6 +288,9 @@ export const useAIStore = create<AIState>((set, get) => ({
   _sttSubId: null,
   _listeningSubId: null,
   _chatMsgSubId: null,
+  _chatStreamSubId: null,
+  _chatStreamChatId: null,
+  _lastSendAt: 0,
 
   fetchChats: async () => {
     const result = await chatApi.getAllChats();
@@ -293,7 +312,7 @@ export const useAIStore = create<AIState>((set, get) => ({
         return;
       }
       set({ chats: [...get().chats, createdChat], error: null });
-      await get().selectChat(createdChat.chatId);
+      await get().selectChat(createdChat.chatId); // selectChat starts the stream
     } else {
       // If backend not available, create a local-only chat
       const localChat: Chat = {
@@ -303,7 +322,87 @@ export const useAIStore = create<AIState>((set, get) => ({
       };
       set({ chats: [...get().chats, localChat] });
       set({ activeChatId: localChat.chatId, messages: [] });
+      get()._startChatStream(localChat.chatId);
     }
+  },
+
+  // ── Persistent assistant-message stream ──────────────────────────
+  // Cerebra keeps a standing subscription on the chat-message topic so
+  // replies stream into the UI the moment the voice assistant publishes
+  // them. We do the same: one subscription per active chat, swapped out
+  // when the user switches chats. This is what makes the chat "refresh"
+  // live instead of only on reload.
+  _startChatStream: (chatId: string) => {
+    const prev = get()._chatStreamSubId;
+    if (prev) rosBridgeClient.unsubscribe(prev);
+
+    const subId = rosBridgeClient.subscribe(
+      ROS_TOPICS.CHAT_MESSAGES,
+      "datatypes/ChatMessage",
+      (msg: unknown) => {
+        const m = msg as {
+          chat_id?: string;
+          content?: string;
+          is_user?: boolean;
+          message_id?: string;
+          timestamp?: string;
+        };
+        // Only handle messages for the chat this stream is bound to.
+        if (m?.chat_id !== get()._chatStreamChatId) return;
+        if (!m?.content) return;
+
+        const incoming: ChatMessage = {
+          messageId: m.message_id || crypto.randomUUID(),
+          timestamp: m.timestamp || new Date().toISOString(),
+          isUser: Boolean(m.is_user),
+          content: m.content,
+        };
+
+        const messages = get().messages;
+
+        // (a) Same id we already have → streaming update of a chunked message.
+        const byId = messages.findIndex((x) => x.messageId === incoming.messageId);
+        if (byId >= 0) {
+          const updated = [...messages];
+          updated[byId] = incoming;
+          set({ messages: updated });
+          if (!incoming.isUser) set({ isThinking: false, error: null });
+          return;
+        }
+
+        // (b) User-message echo → reconcile with the optimistic entry we
+        //     showed on send (matched by content), adopting the real id.
+        //     This is what stops the user's message rendering twice.
+        if (incoming.isUser) {
+          const optimisticIdx = messages.findIndex(
+            (x) =>
+              x.isUser &&
+              x.messageId.startsWith("optimistic-") &&
+              x.content === incoming.content,
+          );
+          if (optimisticIdx >= 0) {
+            const updated = [...messages];
+            updated[optimisticIdx] = incoming;
+            set({ messages: updated });
+            return;
+          }
+        }
+
+        // (c) Genuinely new message → append.
+        set({ messages: [...messages, incoming] });
+        if (!incoming.isUser) {
+          set({ isThinking: false, error: null });
+        }
+      },
+    );
+
+    set({ _chatStreamSubId: subId, _chatStreamChatId: chatId });
+  },
+
+  _stopChatStream: () => {
+    const subId = get()._chatStreamSubId;
+    if (subId) rosBridgeClient.unsubscribe(subId);
+    set({ _chatStreamSubId: null, _chatStreamChatId: null });
   },
 
   deleteChat: async (chatId: string) => {
@@ -312,6 +411,7 @@ export const useAIStore = create<AIState>((set, get) => ({
       const chats = get().chats.filter((c) => c.chatId !== chatId);
       set({ chats });
       if (get().activeChatId === chatId) {
+        get()._stopChatStream();
         set({ activeChatId: null, messages: [] });
       }
     } else {
@@ -319,8 +419,28 @@ export const useAIStore = create<AIState>((set, get) => ({
     }
   },
 
+  renameChat: async (chatId: string, topic: string) => {
+    const trimmed = topic.trim();
+    if (!trimmed) return;
+    // Optimistic: update the list immediately, then persist.
+    set({
+      chats: get().chats.map((c) =>
+        c.chatId === chatId ? { ...c, topic: trimmed } : c,
+      ),
+    });
+    const result = await chatApi.updateChat(chatId, { topic: trimmed });
+    if (!result.success) {
+      set({ error: result.error || "Failed to rename chat" });
+      // Re-sync from backend so the optimistic rename doesn't stick.
+      await get().fetchChats();
+    }
+  },
+
   selectChat: async (chatId: string) => {
     set({ activeChatId: chatId, messages: [], error: null });
+    // Stand up the live reply stream BEFORE fetching history, so a reply
+    // that lands mid-fetch isn't lost.
+    get()._startChatStream(chatId);
     await get().fetchMessages(chatId);
   },
 
@@ -356,117 +476,91 @@ export const useAIStore = create<AIState>((set, get) => ({
         });
       }
 
-      // 1. Store user message via REST API (persistence)
-      const msgPayload: { isUser: boolean; content: string } = {
-        isUser: true,
-        content,
-      };
+      // Make sure the persistent reply stream is up for this chat. It's
+      // normally started by selectChat, but be defensive — without it the
+      // AI reply (which arrives async on /chat_messages) would never render.
+      if (get()._chatStreamChatId !== activeChatId) {
+        get()._startChatStream(activeChatId);
+      }
 
-      const sendResult = await chatApi.createMessage(activeChatId, msgPayload);
-      if (!sendResult.success) {
-        const baseError = sendResult.error || "Failed to send message";
+      // 1. Show the user's message immediately with a temporary id.
+      //    We deliberately do NOT POST it to the REST API: the voice
+      //    assistant's send_chat_message → chat() already persists the
+      //    user message itself. Doing both wrote it to the DB twice (and
+      //    rendered it twice). The persistent stream echoes the real
+      //    message back, and the stream callback reconciles this
+      //    optimistic entry with it (matching on content).
+      const optimisticId = `optimistic-${Date.now()}`;
+      set({
+        messages: [
+          ...get().messages,
+          {
+            messageId: optimisticId,
+            timestamp: new Date().toISOString(),
+            isUser: true,
+            content,
+          },
+        ],
+      });
+
+      // 2. Trigger the voice assistant. It signals trouble two ways:
+      //      • the ROSBridge call rejects (no service / not reachable);
+      //      • the response carries `{successful: false}` (service ran but
+      //        couldn't call the LLM — usually the token isn't active).
+      //    Either way, surface a clear error rather than silently waiting.
+      let serviceFailureReason: string | null = null;
+      try {
+        const result = (await rosBridgeClient.callService(
+          ROS_SERVICES.SEND_CHAT_MESSAGE,
+          "datatypes/srv/SendChatMessage",
+          { chat_id: activeChatId, content },
+          20000,
+        )) as { successful?: boolean } | undefined;
+
+        if (result && result.successful === false) {
+          serviceFailureReason =
+            "Voice assistant rejected the request. Most common cause: the AI access token isn't active — open Settings → AI → Smart Connect and activate it with your password.";
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes("not connected")) {
+          serviceFailureReason =
+            "Not connected to the robot's ROSBridge. Check Settings → Connection.";
+        } else if (msg.includes("timed out")) {
+          serviceFailureReason =
+            "Voice-assistant service didn't respond. Make sure the voice_assistant container is running (test-backend: ./start.sh --ai).";
+        } else {
+          serviceFailureReason = `send_chat_message failed: ${msg}`;
+        }
+        console.warn("[AI]", serviceFailureReason);
+      }
+
+      if (serviceFailureReason) {
         const prefixedError = options.fallbackPrefix
-          ? `${options.fallbackPrefix} ${baseError}`
-          : baseError;
+          ? `${options.fallbackPrefix} ${serviceFailureReason}`
+          : serviceFailureReason;
         set({ isThinking: false, error: prefixedError });
         return false;
       }
 
-      // Add user message from backend response
-      if (sendResult.data) {
-        const userMessage = normalizeMessage(sendResult.data);
-        if (userMessage) {
-          set({ messages: [...get().messages, userMessage] });
+      // 3. The AI reply arrives asynchronously on the persistent /chat_messages
+      //    stream — the stream callback appends it and clears `isThinking`.
+      //    Here we only arm a safety-net timeout: if nothing clears the
+      //    thinking state, surface a timeout. It's scoped by `_lastSendAt`
+      //    so a stale timeout can't clobber a newer in-flight send.
+      const sentAt = Date.now();
+      set({ _lastSendAt: sentAt });
+      window.setTimeout(() => {
+        if (get()._lastSendAt === sentAt && get().isThinking) {
+          set({
+            isThinking: false,
+            error:
+              "AI response timed out. Check the voice assistant is running and the token is active.",
+          });
         }
-      }
+      }, 75000);
 
-      // 2. Subscribe to chat_messages ROS topic for real-time AI response
-      let gotResponse = false;
-      let chatMsgSubId: string | null = null;
-
-      chatMsgSubId = rosBridgeClient.subscribe(
-        ROS_TOPICS.CHAT_MESSAGES,
-        "datatypes/ChatMessage",
-        (msg: unknown) => {
-          const m = msg as {
-            chat_id?: string;
-            content?: string;
-            is_user?: boolean;
-            message_id?: string;
-            timestamp?: string;
-          };
-          // Only handle AI responses for our active chat
-          if (m?.chat_id !== activeChatId || m?.is_user) return;
-          if (!m?.content) return;
-
-          gotResponse = true;
-          const aiMsg: ChatMessage = {
-            messageId: m.message_id || crypto.randomUUID(),
-            timestamp: m.timestamp || new Date().toISOString(),
-            isUser: false,
-            content: m.content,
-          };
-
-          // Update or append the AI message (it may stream updates)
-          const messages = get().messages;
-          const existingIdx = messages.findIndex(
-            (msg) => msg.messageId === aiMsg.messageId
-          );
-          if (existingIdx >= 0) {
-            const updated = [...messages];
-            updated[existingIdx] = aiMsg;
-            set({ messages: updated });
-          } else {
-            set({ messages: [...messages, aiMsg] });
-          }
-        }
-      );
-
-      // 3. Trigger voice assistant to process via ROS send_chat_message service
-      try {
-        await rosBridgeClient.callService(
-          ROS_SERVICES.SEND_CHAT_MESSAGE,
-          "datatypes/srv/SendChatMessage",
-          { chat_id: activeChatId, content }
-        );
-      } catch {
-        // Service call failed, fall back to polling
-        console.warn("[AI] send_chat_message ROS service failed, falling back to polling");
-      }
-
-      // 4. Wait for response via ROS topic, with polling fallback
-      const startTime = Date.now();
-      const currentMsgCount = get().messages.length;
-
-      while (Date.now() - startTime < 45000) {
-        if (gotResponse) break;
-
-        // Also poll REST API as fallback (every 2s)
-        await new Promise((r) => setTimeout(r, 2000));
-        const pollResult = await chatApi.getMessages(activeChatId);
-        if (pollResult.success && pollResult.data) {
-          const newMessages = normalizeMessages(pollResult.data);
-          if (newMessages.length > currentMsgCount) {
-            set({ messages: newMessages, isThinking: false, error: null });
-            if (chatMsgSubId) rosBridgeClient.unsubscribe(chatMsgSubId);
-            return true;
-          }
-        }
-      }
-
-      // Cleanup subscription
-      if (chatMsgSubId) rosBridgeClient.unsubscribe(chatMsgSubId);
-
-      if (gotResponse) {
-        set({ isThinking: false, error: null });
-        return true;
-      }
-
-      const timeoutError = options.fallbackPrefix
-        ? `${options.fallbackPrefix} AI response timed out`
-        : "AI response timed out. Make sure the voice assistant is running on the robot.";
-      set({ isThinking: false, error: timeoutError });
-      return false;
+      return true;
     };
 
     if (modelEndpoint.type === "tryb") {
@@ -665,6 +759,43 @@ export const useAIStore = create<AIState>((set, get) => ({
   setActivePersonality: (id: string) => {
     set({ activePersonalityId: id });
     localStorage.setItem(STORAGE_KEYS.PERSONALITY_ID, id);
+    // Switching personality scopes the chat list to that personality.
+    // The currently-open chat likely belongs to a different one, so
+    // close it (and its live stream) for a clean filtered view.
+    if (get().activeChatId) {
+      get()._stopChatStream();
+      set({ activeChatId: null, messages: [] });
+    }
+  },
+
+  setEditingPersonality: (id: string | null) => {
+    set({ editingPersonalityId: id });
+  },
+
+  createPersonality: async () => {
+    // Sensible defaults — the user renames / tweaks it in the editor.
+    // Pick the first available model so the personality is usable
+    // immediately; fall back to id 1 if models haven't loaded yet.
+    const defaultModelId = get().models[0]?.id ?? 1;
+    const result = await personalityApi.createPersonality({
+      name: "New Personality",
+      description: "You are pib, a friendly humanoid robot. Keep answers short and clear.",
+      gender: "Unknown",
+      pauseThreshold: 0.8,
+      messageHistory: 10,
+      assistantModelId: defaultModelId,
+    });
+    if (result.success && result.data) {
+      const created = normalizePersonality(result.data);
+      await get().fetchPersonalities();
+      if (created) {
+        // Select it and drop straight into the editor in the main area.
+        get().setActivePersonality(created.id);
+        set({ editingPersonalityId: created.id });
+      }
+    } else {
+      set({ error: result.error || "Failed to create personality" });
+    }
   },
 
   fetchModels: async () => {
@@ -684,9 +815,24 @@ export const useAIStore = create<AIState>((set, get) => ({
   },
 
   updatePersonality: async (id: string, updates: Partial<Personality>) => {
-    const result = await personalityApi.updatePersonality(id, updates);
+    // The backend schema requires the COMPLETE personality on every PUT —
+    // a partial body is rejected with HTTP 400. So merge the requested
+    // changes onto the current personality and send the full set.
+    const current = get().personalities.find((p) => p.id === id);
+    if (!current) {
+      set({ error: "Personality not found" });
+      return;
+    }
+    const merged = { ...current, ...updates };
+    const result = await personalityApi.updatePersonality(id, {
+      name: merged.name ?? "Personality",
+      description: merged.description ?? "",
+      gender: merged.gender,
+      pauseThreshold: merged.pauseThreshold,
+      messageHistory: merged.messageHistory,
+      assistantModelId: merged.assistantModelId,
+    });
     if (result.success) {
-      // Refresh personalities from backend
       await get().fetchPersonalities();
     } else {
       set({ error: result.error || "Failed to update personality" });
@@ -841,15 +987,27 @@ export const useAIStore = create<AIState>((set, get) => ({
  * Process an AI response for embedded robot commands.
  * Call this after receiving an AI message to execute any commands.
  */
-export function processAIResponse(content: string): string {
-  const { robotControlEnabled } = useAIStore.getState();
-  if (!robotControlEnabled) return content;
+/**
+ * Pure: the text to *display* for an AI message — robot-command markup
+ * stripped out. No side effects, so it's safe to recompute on every render
+ * (which is what makes streamed AI messages update live in the UI).
+ */
+export function cleanAIResponseText(content: string): string {
+  if (!useAIStore.getState().robotControlEnabled) return content;
+  return parseRobotCommands(content).cleanText;
+}
 
-  const { cleanText, commands } = parseRobotCommands(content);
+/**
+ * Side effect: parse and execute any robot commands embedded in an AI
+ * message. Must be called at most once per message — see ChatMessage,
+ * which defers this until the streamed content has settled.
+ */
+export function executeAIRobotCommands(content: string): void {
+  if (!useAIStore.getState().robotControlEnabled) return;
+  const { commands } = parseRobotCommands(content);
   if (commands.length > 0) {
     executeRobotCommands(commands).catch(console.error);
   }
-  return cleanText;
 }
 
 /** Get system prompt with robot control instructions if enabled. */

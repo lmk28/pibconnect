@@ -27,7 +27,7 @@ function WorkflowStepItem({
 
   return (
     <div
-      className={`flex items-center gap-2 p-2.5 rounded-lg border transition-all ${
+      className={`flex items-center gap-2 p-2.5 rounded-lg border transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] ${
         isActive
           ? "bg-emerald-500/10 border-emerald-500/30"
           : "bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.05]"
@@ -122,7 +122,7 @@ function WorkflowEditor({ workflow }: { workflow: PoseWorkflow }) {
             <button
               onClick={() => play(workflow.id)}
               disabled={workflow.steps.length === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-30 disabled:cursor-not-allowed transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
             >
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M8 5v14l11-7z" />
@@ -132,7 +132,7 @@ function WorkflowEditor({ workflow }: { workflow: PoseWorkflow }) {
           ) : (
             <button
               onClick={stop}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-all"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
             >
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 6h12v12H6z" />
@@ -143,7 +143,7 @@ function WorkflowEditor({ workflow }: { workflow: PoseWorkflow }) {
 
           <button
             onClick={() => toggleLoop(workflow.id)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all ${
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] ${
               workflow.loop
                 ? "bg-blue-500/15 text-blue-400"
                 : "bg-white/5 text-white/30 hover:text-white/50"
@@ -163,7 +163,7 @@ function WorkflowEditor({ workflow }: { workflow: PoseWorkflow }) {
           </span>
           <button
             onClick={() => setShowPosePicker(!showPosePicker)}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 transition-all"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
           >
             <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
